@@ -124,8 +124,7 @@ private fun MiraApp(
                     item {
                         Spacer(Modifier.height(8.dp))
                         Text("Good evening.", color = Muted, fontSize = 15.sp)
-                        Text("What can I help
-with today?", color = Color.White, fontSize = 34.sp,
+                        Text("What can I help\nwith today?", color = Color.White, fontSize = 34.sp,
                             lineHeight = 40.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(28.dp))
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
