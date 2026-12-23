@@ -26,12 +26,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
+
+private const val MIRA_API_URL = "https://mira-ai-api.YOUR-SUBDOMAIN.workers.dev/chat"
 
 private val Ink = Color(0xFF090B0E)
 private val Panel = Color(0xFF15191F)
 private val Muted = Color(0xFF929BA8)
 private val Accent = Color(0xFF9BE7D2)
+
+private data class MiraMessage(val role: String, val content: String)
 
 class MainActivity : ComponentActivity() {
     private var speechResult by mutableStateOf("")
@@ -82,6 +94,52 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private suspend fun requestMiraReply(history: List<MiraMessage>): Pair<String, String> =
+    withContext(Dispatchers.IO) {
+        if (MIRA_API_URL.contains("YOUR-SUBDOMAIN")) {
+            throw IOException("MIRA backend is not connected yet. Deploy the Cloudflare Worker and set its URL in MainActivity.kt.")
+        }
+
+        val payload = JSONObject().put("messages", JSONArray().apply {
+            history.takeLast(20).forEach { message ->
+                put(JSONObject().put("role", message.role).put("content", message.content))
+            }
+        })
+
+        val connection = (URL(MIRA_API_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15000
+            readTimeout = 60000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+
+        try {
+            connection.outputStream.use { output ->
+                output.write(payload.toString().toByteArray(Charsets.UTF_8))
+            }
+
+            val status = connection.responseCode
+            val responseText = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val response = try {
+                JSONObject(responseText)
+            } catch (_: Exception) {
+                throw IOException("MIRA received an unreadable response from its backend.")
+            }
+
+            if (status !in 200..299) {
+                throw IOException(response.optString("error", "MIRA request failed (HTTP $status)."))
+            }
+
+            val reply = response.optString("reply").trim()
+            if (reply.isBlank()) throw IOException("MIRA received an empty AI response.")
+            Pair(reply, response.optString("model", "Gemini"))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
 @Composable
 private fun MiraApp(
     recognizedText: String,
@@ -90,12 +148,36 @@ private fun MiraApp(
 ) {
     var input by remember { mutableStateOf("") }
     var selectedTab by remember { mutableStateOf("Home") }
-    val messages = remember { mutableStateListOf<String>() }
+    var isSending by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf("") }
+    var activeModel by remember { mutableStateOf("") }
+    val messages = remember { mutableStateListOf<MiraMessage>() }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(recognizedText) {
         if (recognizedText.isNotBlank()) {
             input = recognizedText
             onRecognizedConsumed()
+        }
+    }
+
+    fun sendCurrentMessage() {
+        val text = input.trim()
+        if (text.isBlank() || isSending) return
+        input = ""
+        errorMessage = ""
+        messages.add(MiraMessage("user", text))
+        isSending = true
+        scope.launch {
+            try {
+                val (reply, model) = requestMiraReply(messages.toList())
+                messages.add(MiraMessage("assistant", reply))
+                activeModel = model
+            } catch (error: Exception) {
+                errorMessage = error.message ?: "Something went wrong. Please try again."
+            } finally {
+                isSending = false
+            }
         }
     }
 
@@ -119,49 +201,73 @@ private fun MiraApp(
                 }
             }
 
-            if (selectedTab == "Home") {
+            if (selectedTab == "Home" || selectedTab == "Chat") {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    item {
-                        Spacer(Modifier.height(8.dp))
-                        Text("Good evening.", color = Muted, fontSize = 15.sp)
-                        Text("What can I help\nwith today?", color = Color.White, fontSize = 34.sp,
-                            lineHeight = 40.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(28.dp))
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(190.dp).background(Color(0xFF152B2A), CircleShape), contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(150.dp).background(Color(0xFF1C3B37), CircleShape), contentAlignment = Alignment.Center) {
-                                    Box(Modifier.size(108.dp).background(Brush.radialGradient(listOf(Color(0xFFB9F5E5), Color(0xFF4D9B89))), CircleShape))
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(18.dp))
-                        Text("MIRA is ready when you are.", color = Muted, fontSize = 13.sp,
-                            modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Spacer(Modifier.height(28.dp))
-                        Text("QUICK ACTIONS", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    items(listOf("Study assistant" to "Plan, revise and focus", "Device tools" to "Your phone, made simpler", "Research" to "Explore ideas and answers")) { item ->
-                        Surface(color = Panel, shape = RoundedCornerShape(18.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(item.first, color = Color.White, fontWeight = FontWeight.Medium)
-                                    Text(item.second, color = Muted, fontSize = 12.sp)
-                                }
-                                Text("↗", color = Accent, fontSize = 20.sp)
-                            }
-                        }
-                    }
-                    if (messages.isNotEmpty()) {
-                        item { Text("THIS SESSION", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp) }
-                        items(messages) { message ->
-                            Surface(color = Panel, shape = RoundedCornerShape(14.dp)) {
-                                Text(message, color = Color.White, modifier = Modifier.fillMaxWidth().padding(14.dp))
-                            }
-                        }
+                    if (messages.isEmpty()) {
                         item {
-                            Text("AI connection is not configured yet. Your message is saved only in this screen for now.",
-                                color = Muted, fontSize = 12.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Good evening.", color = Muted, fontSize = 15.sp)
+                            Text("What can I help\nwith today?", color = Color.White, fontSize = 34.sp,
+                                lineHeight = 40.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(28.dp))
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(190.dp).background(Color(0xFF152B2A), CircleShape), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(150.dp).background(Color(0xFF1C3B37), CircleShape), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(108.dp).background(Brush.radialGradient(listOf(Color(0xFFB9F5E5), Color(0xFF4D9B89))), CircleShape))
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            Text("MIRA is ready when you are.", color = Muted, fontSize = 13.sp,
+                                modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Spacer(Modifier.height(28.dp))
+                            Text("QUICK ACTIONS", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        items(listOf("Study assistant" to "Plan, revise and focus", "Device tools" to "Your phone, made simpler", "Research" to "Explore ideas and answers")) { item ->
+                            Surface(color = Panel, shape = RoundedCornerShape(18.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.first, color = Color.White, fontWeight = FontWeight.Medium)
+                                        Text(item.second, color = Muted, fontSize = 12.sp)
+                                    }
+                                    Text("↗", color = Accent, fontSize = 20.sp)
+                                }
+                            }
+                        }
+                    } else {
+                        item {
+                            Text("CONVERSATION", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
+                        }
+                        items(messages) { message ->
+                            val isUser = message.role == "user"
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start) {
+                                Surface(
+                                    color = if (isUser) Color(0xFF203B36) else Panel,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth(0.92f)
+                                ) {
+                                    Column(Modifier.padding(14.dp)) {
+                                        Text(if (isUser) "YOU" else "MIRA", color = Accent, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                                        Spacer(Modifier.height(5.dp))
+                                        Text(message.content, color = Color.White, fontSize = 14.sp)
+                                    }
+                                }
+                            }
+                        }
+                        if (isSending) {
+                            item { Text("MIRA is thinking…", color = Accent, fontSize = 12.sp) }
+                        }
+                        if (errorMessage.isNotBlank()) {
+                            item {
+                                Surface(color = Color(0xFF382522), shape = RoundedCornerShape(12.dp)) {
+                                    Text(errorMessage, color = Color(0xFFFFC1B8), fontSize = 12.sp,
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp))
+                                }
+                            }
+                        }
+                        if (activeModel.isNotBlank()) {
+                            item { Text("Powered by $activeModel · Free-tier routing", color = Muted, fontSize = 10.sp) }
                         }
                     }
                 }
@@ -182,13 +288,10 @@ private fun MiraApp(
                             if (input.isEmpty()) Text("Ask MIRA anything...", color = Muted, fontSize = 14.sp)
                             inner()
                         })
-                    TextButton(onClick = onListen) { Text("🎙", fontSize = 19.sp) }
-                    TextButton(onClick = {
-                        if (input.isNotBlank()) {
-                            messages.add(input.trim())
-                            input = ""
-                        }
-                    }) { Text("↑", color = Accent, fontSize = 23.sp, fontWeight = FontWeight.Bold) }
+                    TextButton(onClick = onListen, enabled = !isSending) { Text("🎙", fontSize = 19.sp) }
+                    TextButton(onClick = { sendCurrentMessage() }, enabled = input.isNotBlank() && !isSending) {
+                        Text(if (isSending) "…" else "↑", color = Accent, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
