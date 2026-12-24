@@ -1,4 +1,5 @@
 # Keep the UI redesign branch buildable before merge.
+# This branch is compiled through the same Android debug APK workflow.
 name: Build MIRA APK
 
 on:
