@@ -34,7 +34,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.LiveRegionMode\nimport androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -248,7 +249,24 @@ private fun MiraApp(
         }
     }
 
-    fun retryLastRequest() {\n        if (isSending || messages.none { it.role == "user" }) return\n        isSending = true\n        errorMessage = ""\n        scope.launch {\n            try {\n                val (reply, model) = requestMiraReply(messages.toList())\n                messages.add(MiraMessage("assistant", reply))\n                activeModel = model\n            } catch (error: Exception) {\n                errorMessage = error.message ?: "Something went wrong. Please try again."\n            } finally {\n                isSending = false\n            }\n        }\n    }\n\n    fun sendMessage(messageText: String = input) {
+    fun retryLastRequest() {
+        if (isSending || messages.none { it.role == "user" }) return
+        isSending = true
+        errorMessage = ""
+        scope.launch {
+            try {
+                val (reply, model) = requestMiraReply(messages.toList())
+                messages.add(MiraMessage("assistant", reply))
+                activeModel = model
+            } catch (error: Exception) {
+                errorMessage = error.message ?: "Something went wrong. Please try again."
+            } finally {
+                isSending = false
+            }
+        }
+    }
+
+    fun sendMessage(messageText: String = input) {
         val text = messageText.trim()
         if (text.isBlank() || isSending) return
         input = ""
@@ -746,4 +764,10 @@ private fun MoreFeatureRow(title: String, status: String, description: String) {
         HorizontalDivider(color = MiraTokens.border, thickness = 0.7.dp)
     }
 }
-\n@Composable\nprivate fun Modifier.miraFocusRing(): Modifier {\n    var focused by remember { mutableStateOf(false) }\n    return this.onFocusChanged { focused = it.isFocused }\n        .then(if (focused) Modifier.border(2.dp, MiraTokens.system, RoundedCornerShape(8.dp)) else Modifier)\n}\n
+
+@Composable
+private fun Modifier.miraFocusRing(): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    return this.onFocusChanged { focused = it.isFocused }
+        .then(if (focused) Modifier.border(2.dp, MiraTokens.system, RoundedCornerShape(8.dp)) else Modifier)
+}
