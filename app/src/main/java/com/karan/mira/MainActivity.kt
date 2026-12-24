@@ -550,7 +550,7 @@ private fun HomeScreen(
 
 @Composable
 private fun MiraDial(
-    size: androidx.compose.ui.unit.Dp,
+    dialSize: androidx.compose.ui.unit.Dp,
     word: String,
     motionAllowed: Boolean,
     onPressedChange: (Boolean) -> Unit
@@ -599,7 +599,7 @@ private fun MiraDial(
     val breathScale = if (motionAllowed && motionStarted) animatedBreath else 1f
 
     Box(
-        Modifier.size(size)
+        Modifier.size(dialSize)
             .then(
                 if (isPressed || isFocused) {
                     Modifier.border(2.dp, MiraTokens.system, CircleShape).padding(3.dp)
@@ -680,7 +680,7 @@ private fun MiraDial(
         }
 
         Box(
-            Modifier.size(size * 0.62f)
+            Modifier.size(dialSize * 0.62f)
                 .graphicsLayer {
                     scaleX = breathScale
                     scaleY = breathScale
