@@ -1,6 +1,9 @@
 package com.karan.mira
 
 import android.Manifest
+import android.animation.ValueAnimator
+import android.content.Context
+import android.view.accessibility.AccessibilityManager
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -9,6 +12,20 @@ import android.speech.SpeechRecognizer
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,7 +43,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -37,6 +59,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -52,6 +75,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +88,9 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private const val MIRA_API_URL = "https://mira-ai-api.YOUR-SUBDOMAIN.workers.dev/chat"
 
@@ -104,6 +132,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
         setContent {
             MiraApp(
                 recognizedText = speechResult,
@@ -237,6 +272,7 @@ private fun MiraApp(
 ) {
     var input by remember { mutableStateOf("") }
     var selectedTab by remember { mutableStateOf(MiraTab.Home) }
+    var motionEnabled by rememberSaveable { mutableStateOf(true) }
     var isSending by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
     var activeModel by remember { mutableStateOf("") }
@@ -293,8 +329,6 @@ private fun MiraApp(
         }
     }
 
-    val recentPrompts = messages.filter { it.role == "user" }.asReversed().distinctBy { it.content }.take(4)
-    val dateLabel = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date())
     val notificationPermissionGranted = android.os.Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
@@ -308,51 +342,60 @@ private fun MiraApp(
         outline = MiraTokens.border,
         error = MiraTokens.error
     )) {
-        Column(
-            Modifier.fillMaxSize()
-                .background(MiraTokens.canvas)
-                .statusBarsPadding()
-                .navigationBarsPadding()
+        Box(
+            Modifier.fillMaxSize().background(MiraTokens.canvas)
         ) {
-            MiraTopBar()
-            when (selectedTab) {
-                MiraTab.Home -> HomeScreen(
-                    modifier = Modifier.weight(1f),
-                    dateLabel = dateLabel,
-                    micGranted = hasMicrophonePermission,
-                    notificationsGranted = notificationPermissionGranted,
-                    recentPrompts = recentPrompts,
-                    onAsk = { selectedTab = MiraTab.Chat },
-                    onVoice = { selectedTab = MiraTab.Voice },
-                    onRecent = { selectedTab = MiraTab.Chat; input = it }
-                )
-                MiraTab.Chat -> ChatScreen(
-                    modifier = Modifier.weight(1f),
-                    messages = messages,
-                    input = input,
-                    onInputChange = { input = it },
-                    isSending = isSending,
-                    errorMessage = errorMessage,
-                    activeModel = activeModel,
-                    onSend = { sendMessage() },
-                    onRetry = { retryLastRequest() },
-                    onCopy = { clipboard.setText(AnnotatedString(it)) }
-                )
-                MiraTab.Voice -> VoiceScreen(
-                    modifier = Modifier.weight(1f),
-                    state = voiceState,
-                    error = voiceError,
-                    transcript = liveTranscript.ifBlank { lastTranscript },
-                    onListen = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onListen() },
-                    onCancel = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onCancelVoice() }
-                )
-                MiraTab.More -> MoreScreen(
-                    modifier = Modifier.weight(1f),
-                    micGranted = hasMicrophonePermission,
-                    notificationsGranted = notificationPermissionGranted
-                )
+            Column(
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+            ) {
+                MiraTopBar()
+                when (selectedTab) {
+                    MiraTab.Home -> HomeScreen(
+                        modifier = Modifier.weight(1f),
+                        micGranted = hasMicrophonePermission,
+                        backendConnected = !MIRA_API_URL.contains("YOUR-SUBDOMAIN"),
+                        motionEnabled = motionEnabled,
+                        onAsk = { selectedTab = MiraTab.Chat },
+                        onVoice = { selectedTab = MiraTab.Voice }
+                    )
+                    MiraTab.Chat -> {
+                        ChatScreen(
+                            modifier = Modifier.weight(1f),
+                            messages = messages,
+                            input = input,
+                            onInputChange = { input = it },
+                            isSending = isSending,
+                            errorMessage = errorMessage,
+                            activeModel = activeModel,
+                            onSend = { sendMessage() },
+                            onRetry = { retryLastRequest() },
+                            onCopy = { clipboard.setText(AnnotatedString(it)) }
+                        )
+                        BottomNavigation(selected = selectedTab, onSelect = { selectedTab = it })
+                    }
+                    MiraTab.Voice -> {
+                        VoiceScreen(
+                            modifier = Modifier.weight(1f),
+                            state = voiceState,
+                            error = voiceError,
+                            transcript = liveTranscript.ifBlank { lastTranscript },
+                            onListen = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onListen() },
+                            onCancel = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onCancelVoice() }
+                        )
+                        BottomNavigation(selected = selectedTab, onSelect = { selectedTab = it })
+                    }
+                    MiraTab.More -> {
+                        MoreScreen(
+                            modifier = Modifier.weight(1f),
+                            micGranted = hasMicrophonePermission,
+                            notificationsGranted = notificationPermissionGranted,
+                            motionEnabled = motionEnabled,
+                            onMotionEnabledChange = { motionEnabled = it }
+                        )
+                        BottomNavigation(selected = selectedTab, onSelect = { selectedTab = it })
+                    }
+                }
             }
-            BottomNavigation(selected = selectedTab, onSelect = { selectedTab = it })
         }
     }
 }
@@ -360,12 +403,17 @@ private fun MiraApp(
 @Composable
 private fun MiraTopBar() {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text("MIRA", color = MiraTokens.textPrimary, fontSize = 21.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 2.5.sp)
+        Text(
+            "MIRA",
+            color = MiraTokens.textPrimary,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 2.4.sp
+        )
         Text(
             "Made by Karan Kousik",
             color = MiraTokens.textSecondary,
@@ -381,72 +429,287 @@ private fun MiraTopBar() {
 @Composable
 private fun HomeScreen(
     modifier: Modifier = Modifier,
-    dateLabel: String,
     micGranted: Boolean,
-    notificationsGranted: Boolean,
-    recentPrompts: List<MiraMessage>,
+    backendConnected: Boolean,
+    motionEnabled: Boolean,
     onAsk: () -> Unit,
-    onVoice: () -> Unit,
-    onRecent: (String) -> Unit
+    onVoice: () -> Unit
 ) {
-    LazyColumn(
-        modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("TODAY", color = MiraTokens.action, fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold, letterSpacing = 1.8.sp)
-                Text(dateLabel, color = MiraTokens.textSecondary, fontSize = 13.sp)
-                Text("Your day, in one place.", color = MiraTokens.textPrimary,
-                    fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusChip(if (micGranted) "Mic ready" else "Mic permission needed", micGranted)
-                    StatusChip(if (notificationsGranted) "Notifications on" else "Notifications off", notificationsGranted)
-                }
+    val context = LocalContext.current
+    val talkBackEnabled = remember(context) {
+        (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager)
+            ?.isTouchExplorationEnabled == true
+    }
+    val systemMotionEnabled = remember { ValueAnimator.areAnimatorsEnabled() }
+    val motionAllowed = motionEnabled && systemMotionEnabled
+    val words = remember { listOf("LISTEN", "REMEMBER", "PLAN", "ACT") }
+    var reelIndex by remember { mutableIntStateOf(0) }
+    var dialPressed by remember { mutableStateOf(false) }
+    val currentWord = words[reelIndex]
+
+    LaunchedEffect(motionAllowed) {
+        if (motionAllowed) {
+            delay(400)
+        }
+    }
+    LaunchedEffect(motionAllowed, talkBackEnabled, dialPressed) {
+        if (motionAllowed && !dialPressed) {
+            while (true) {
+                delay(if (talkBackEnabled) 5_000L else 2_800L)
+                reelIndex = (reelIndex + 1) % words.size
             }
         }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SectionHeading("QUICK ACTIONS")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickAction("Ask", "Text chat", MiraTokens.action, Modifier.weight(1f), onAsk)
-                    QuickAction("Voice", "Speak to MIRA", MiraTokens.system, Modifier.weight(1f), onVoice)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickAction("Summarize", "Coming soon", MiraTokens.textSecondary, Modifier.weight(1f), null)
-                    QuickAction("Remind", "Coming soon", MiraTokens.textSecondary, Modifier.weight(1f), null)
-                }
-            }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeading("MEMORY")
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val dialSize = minOf(maxWidth * 0.78f, maxHeight * 0.54f, 280.dp)
+            .coerceAtLeast(168.dp)
+
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
                 Column(
-                    Modifier.fillMaxWidth().border(1.dp, MiraTokens.border, RoundedCornerShape(8.dp)).padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(15.dp)
                 ) {
-                    Text("No memories yet.", color = MiraTokens.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Text("Save one from a chat.", color = MiraTokens.textSecondary, fontSize = 13.sp)
+                    MiraDial(
+                        size = dialSize,
+                        word = currentWord,
+                        motionAllowed = motionAllowed,
+                        onPressedChange = { dialPressed = it }
+                    )
+                    Text(
+                        when (currentWord) {
+                            "LISTEN" -> "Ready for what matters."
+                            "REMEMBER" -> "Keep useful details close."
+                            "PLAN" -> "Turn thoughts into next steps."
+                            else -> "Move from intent to action."
+                        },
+                        color = MiraTokens.textSecondary,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 2,
+                        modifier = Modifier.padding(horizontal = 18.dp)
+                    )
+                    if (!micGranted) {
+                        Text(
+                            "Microphone permission needed for voice.",
+                            color = MiraTokens.textSecondary,
+                            fontSize = 12.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        )
+                    }
+                }
+            }
+
+            Column(
+                Modifier.fillMaxWidth().padding(bottom = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onAsk,
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MiraTokens.action,
+                            contentColor = MiraTokens.canvas
+                        )
+                    ) {
+                        Text("Ask MIRA", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = onVoice,
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MiraTokens.system),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MiraTokens.system)
+                    ) {
+                        Text("Voice", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (!backendConnected) {
+                    Text(
+                        "Backend not connected.",
+                        color = MiraTokens.textSecondary,
+                        fontSize = 11.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
-        item { SectionHeading("RECENT") }
-        if (recentPrompts.isEmpty()) {
-            item { Text("Your recent chats will appear here.", color = MiraTokens.textSecondary, fontSize = 13.sp) }
-        } else {
-            items(recentPrompts) { message ->
-                ListRow(title = message.content, subtitle = "Open conversation", onClick = { onRecent(message.content) })
+    }
+}
+
+@Composable
+private fun MiraDial(
+    size: androidx.compose.ui.unit.Dp,
+    word: String,
+    motionAllowed: Boolean,
+    onPressedChange: (Boolean) -> Unit
+) {
+    val transition = rememberInfiniteTransition(label = "mira-dial-motion")
+    val animatedRotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 16_000, easing = LinearEasing)
+        ),
+        label = "dial-arc-rotation"
+    )
+    val animatedBreath by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.02f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4_000),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dial-inner-breath"
+    )
+
+    var motionStarted by remember { mutableStateOf(false) }
+    var isPressed by remember { mutableStateOf(false) }
+    var isFocused by remember { mutableStateOf(false) }
+    var pausedAngle by remember { mutableFloatStateOf(0f) }
+    var angleOffset by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(motionAllowed) {
+        motionStarted = false
+        if (motionAllowed) {
+            delay(400)
+            motionStarted = true
+        }
+    }
+
+    val baseRotation = if (motionAllowed && motionStarted) animatedRotation else 0f
+    val displayedRotation = when {
+        !motionAllowed || !motionStarted -> 0f
+        isPressed -> pausedAngle
+        else -> baseRotation + angleOffset
+    }
+    val latestDisplayedRotation by rememberUpdatedState(displayedRotation)
+    val latestBaseRotation by rememberUpdatedState(baseRotation)
+    val breathScale = if (motionAllowed && motionStarted) animatedBreath else 1f
+
+    Box(
+        Modifier.size(size)
+            .then(
+                if (isPressed || isFocused) {
+                    Modifier.border(2.dp, MiraTokens.system, CircleShape).padding(3.dp)
+                } else Modifier
+            )
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        val heldAngle = latestDisplayedRotation
+                        pausedAngle = heldAngle
+                        isPressed = true
+                        onPressedChange(true)
+                        tryAwaitRelease()
+                        angleOffset = heldAngle - latestBaseRotation
+                        isPressed = false
+                        onPressedChange(false)
+                    }
+                )
+            }
+            .onFocusChanged { isFocused = it.isFocused }
+            .focusable()
+            .semantics {
+                contentDescription = "MIRA dial. Current capability: $word."
+                liveRegion = LiveRegionMode.Polite
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.minDimension * 0.475f
+            drawCircle(
+                color = MiraTokens.border,
+                radius = radius,
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
+            )
+            drawCircle(
+                color = MiraTokens.border.copy(alpha = 0.72f),
+                radius = radius * 0.72f,
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
+            )
+            for (tick in 0 until 60) {
+                val angle = (tick * 6f - 90f) * PI / 180.0
+                val outerRadius = radius * 0.965f
+                val innerRadius = radius * if (tick % 5 == 0) 0.89f else 0.935f
+                val start = Offset(
+                    center.x + cos(angle).toFloat() * innerRadius,
+                    center.y + sin(angle).toFloat() * innerRadius
+                )
+                val end = Offset(
+                    center.x + cos(angle).toFloat() * outerRadius,
+                    center.y + sin(angle).toFloat() * outerRadius
+                )
+                drawLine(
+                    color = if (tick % 5 == 0) MiraTokens.textSecondary else MiraTokens.border,
+                    start = start,
+                    end = end,
+                    strokeWidth = if (tick % 5 == 0) 1.2.dp.toPx() else 0.65.dp.toPx()
+                )
             }
         }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeading("PERMISSIONS")
-                PermissionRow("Microphone", "Used only when you start voice input.", if (micGranted) "Granted" else "Not granted", micGranted)
-                PermissionRow("Notifications", "Reminders and alerts.", if (notificationsGranted) "Granted" else "Not enabled", notificationsGranted)
-                PermissionRow("Device control", "MIRA will ask before controlling your phone.", "Not connected", false)
+
+        Canvas(
+            Modifier.fillMaxSize().graphicsLayer { rotationZ = displayedRotation }
+        ) {
+            val arcRadius = size.minDimension * 0.475f
+            val arcSize = androidx.compose.ui.geometry.Size(arcRadius * 2f, arcRadius * 2f)
+            drawArc(
+                color = MiraTokens.action,
+                startAngle = -90f,
+                sweepAngle = 60f,
+                useCenter = false,
+                topLeft = Offset((size.width - arcSize.width) / 2f, (size.height - arcSize.height) / 2f),
+                size = arcSize,
+                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+            )
+        }
+
+        Box(
+            Modifier.size(size * 0.62f)
+                .graphicsLayer {
+                    scaleX = breathScale
+                    scaleY = breathScale
+                }
+                .border(1.dp, MiraTokens.border.copy(alpha = 0.8f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedContent(
+                targetState = word,
+                transitionSpec = {
+                    (slideInVertically { height -> height / 3 } + fadeIn(tween(280)))
+                        .togetherWith(
+                            slideOutVertically { height -> -height / 3 } + fadeOut(tween(220))
+                        )
+                },
+                label = "mira-capability-reel"
+            ) { activeWord ->
+                Text(
+                    activeWord,
+                    color = MiraTokens.textPrimary,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 2.2.sp,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
             }
         }
     }
@@ -665,7 +928,13 @@ private fun VoiceScreen(
 }
 
 @Composable
-private fun MoreScreen(modifier: Modifier = Modifier, micGranted: Boolean, notificationsGranted: Boolean) {
+private fun MoreScreen(
+    modifier: Modifier = Modifier,
+    micGranted: Boolean,
+    notificationsGranted: Boolean,
+    motionEnabled: Boolean,
+    onMotionEnabledChange: (Boolean) -> Unit
+) {
     LazyColumn(
         modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
@@ -681,6 +950,19 @@ private fun MoreScreen(modifier: Modifier = Modifier, micGranted: Boolean, notif
         item { MoreFeatureRow("Models", "Gemini Worker", "Model routing is handled by the connected backend.") }
         item { MoreFeatureRow("Privacy", "Permission overview", "Review what MIRA can access on this device.") }
         item { MoreFeatureRow("About", "MIRA · Version 0.1.0", "Made by Karan Kousik") }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Dial motion", color = MiraTokens.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text("Pause the rotating arc and capability reel.", color = MiraTokens.textSecondary, fontSize = 12.sp)
+                }
+                Switch(checked = motionEnabled, onCheckedChange = onMotionEnabledChange)
+            }
+            HorizontalDivider(color = MiraTokens.border, thickness = 0.7.dp)
+        }
         item { Spacer(Modifier.height(10.dp)); SectionHeading("DEVICE PERMISSIONS") }
         item { PermissionRow("Microphone", "Voice input", if (micGranted) "Granted" else "Not granted", micGranted) }
         item { PermissionRow("Notifications", "Reminders and alerts", if (notificationsGranted) "Granted" else "Not enabled", notificationsGranted) }
