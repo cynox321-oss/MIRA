@@ -545,7 +545,13 @@ private fun Composer(input: String, onInputChange: (String) -> Unit, enabled: Bo
         BasicTextField(
             value = input,
             onValueChange = onInputChange,
-            modifier = Modifier.weight(1f).miraFocusRing().heightIn(min = 42.dp, max = 132.dp).padding(vertical = 10.dp)\n                .onPreviewKeyEvent { event ->\n                    if (event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed) {\n                        if (enabled && input.isNotBlank()) onSend()\n                        true\n                    } else false\n                },
+            modifier = Modifier.weight(1f).miraFocusRing().heightIn(min = 42.dp, max = 132.dp).padding(vertical = 10.dp)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed) {
+                        if (enabled && input.isNotBlank()) onSend()
+                        true
+                    } else false
+                },
             textStyle = TextStyle(color = MiraTokens.textPrimary, fontSize = 15.sp, lineHeight = 22.sp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if (enabled && input.isNotBlank()) onSend() }),
