@@ -34,7 +34,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode\nimport androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -517,7 +517,7 @@ private fun Composer(input: String, onInputChange: (String) -> Unit, enabled: Bo
         BasicTextField(
             value = input,
             onValueChange = onInputChange,
-            modifier = Modifier.weight(1f).heightIn(min = 42.dp, max = 132.dp).padding(vertical = 10.dp),
+            modifier = Modifier.weight(1f).miraFocusRing().heightIn(min = 42.dp, max = 132.dp).padding(vertical = 10.dp),
             textStyle = TextStyle(color = MiraTokens.textPrimary, fontSize = 15.sp, lineHeight = 22.sp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if (enabled && input.isNotBlank()) onSend() }),
@@ -709,7 +709,7 @@ private fun SectionHeading(title: String) {
 
 @Composable
 private fun ListRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 11.dp)) {
+    Column(Modifier.fillMaxWidth().miraFocusRing().clickable(onClick = onClick).focusable().padding(vertical = 11.dp)) {
         Text(title, color = MiraTokens.textPrimary, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(3.dp))
         Text(subtitle, color = MiraTokens.textSecondary, fontSize = 11.sp)
@@ -745,3 +745,4 @@ private fun MoreFeatureRow(title: String, status: String, description: String) {
         HorizontalDivider(color = MiraTokens.border, thickness = 0.7.dp)
     }
 }
+\n@Composable\nprivate fun Modifier.miraFocusRing(): Modifier {\n    var focused by remember { mutableStateOf(false) }\n    return this.onFocusChanged { focused = it.isFocused }\n        .then(if (focused) Modifier.border(2.dp, MiraTokens.system, RoundedCornerShape(8.dp)) else Modifier)\n}\n
