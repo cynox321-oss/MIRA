@@ -79,6 +79,7 @@ private enum class MiraTab(val label: String) { Home("Home"), Chat("Chat"), Voic
 
 class MainActivity : ComponentActivity() {
     private var speechResult by mutableStateOf("")
+    private var liveTranscript by mutableStateOf("")
     private var voiceStatus by mutableStateOf(VoiceState.Idle)
     private var voiceError by mutableStateOf("")
     private var speechRecognizer: SpeechRecognizer? = null
@@ -98,6 +99,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MiraApp(
                 recognizedText = speechResult,
+                liveTranscript = liveTranscript,
                 voiceState = voiceStatus,
                 voiceError = voiceError,
                 hasMicrophonePermission = ContextCompat.checkSelfPermission(
@@ -114,7 +116,7 @@ class MainActivity : ComponentActivity() {
                     voiceStatus = VoiceState.Idle
                     voiceError = ""
                 },
-                onRecognizedConsumed = { speechResult = "" }
+                onRecognizedConsumed = { speechResult = ""; liveTranscript = "" }
             )
         }
     }
@@ -217,6 +219,7 @@ private suspend fun requestMiraReply(history: List<MiraMessage>): Pair<String, S
 @Composable
 private fun MiraApp(
     recognizedText: String,
+    liveTranscript: String,
     voiceState: VoiceState,
     voiceError: String,
     hasMicrophonePermission: Boolean,
@@ -245,7 +248,7 @@ private fun MiraApp(
         }
     }
 
-    fun sendMessage(messageText: String = input) {
+    fun retryLastRequest() {\n        if (isSending || messages.none { it.role == "user" }) return\n        isSending = true\n        errorMessage = ""\n        scope.launch {\n            try {\n                val (reply, model) = requestMiraReply(messages.toList())\n                messages.add(MiraMessage("assistant", reply))\n                activeModel = model\n            } catch (error: Exception) {\n                errorMessage = error.message ?: "Something went wrong. Please try again."\n            } finally {\n                isSending = false\n            }\n        }\n    }\n\n    fun sendMessage(messageText: String = input) {
         val text = messageText.trim()
         if (text.isBlank() || isSending) return
         input = ""
@@ -305,13 +308,13 @@ private fun MiraApp(
                     errorMessage = errorMessage,
                     activeModel = activeModel,
                     onSend = { sendMessage() },
-                    onRetry = { messages.lastOrNull { it.role == "user" }?.content?.let { sendMessage(it) } },
+                    onRetry = { retryLastRequest() },
                     onCopy = { clipboard.setText(AnnotatedString(it)) }
                 )
                 MiraTab.Voice -> VoiceScreen(
                     state = voiceState,
                     error = voiceError,
-                    transcript = lastTranscript,
+                    transcript = liveTranscript.ifBlank { lastTranscript },
                     onListen = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onListen() },
                     onCancel = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onCancelVoice() }
                 )
@@ -384,8 +387,8 @@ private fun HomeScreen(
                     QuickAction("Voice", "Speak to MIRA", MiraTokens.system, Modifier.weight(1f), onVoice)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickAction("Summarize", "Coming soon", MiraTokens.textSecondary, Modifier.weight(1f), {})
-                    QuickAction("Remind", "Coming soon", MiraTokens.textSecondary, Modifier.weight(1f), {})
+                    QuickAction("Summarize", "Coming soon", MiraTokens.textSecondary, Modifier.weight(1f), null)
+                    QuickAction("Remind", "Coming soon", MiraTokens.textSecondary, Modifier.weight(1f), null)
                 }
             }
         }
@@ -676,10 +679,10 @@ private fun BottomNavigation(selected: MiraTab, onSelect: (MiraTab) -> Unit) {
 }
 
 @Composable
-private fun QuickAction(title: String, subtitle: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun QuickAction(title: String, subtitle: String, tint: Color, modifier: Modifier, onClick: (() -> Unit)?) {
     Column(
         modifier.heightIn(min = 78.dp).border(1.dp, MiraTokens.border, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick).padding(12.dp),
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Text(title, color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
