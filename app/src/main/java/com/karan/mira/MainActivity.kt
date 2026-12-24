@@ -474,7 +474,7 @@ private fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(15.dp)
                 ) {
                     MiraDial(
-                        size = dialSize,
+                        dialSize = dialSize,
                         word = currentWord,
                         motionAllowed = motionAllowed,
                         onPressedChange = { dialPressed = it }
