@@ -569,7 +569,8 @@ private fun VoiceScreen(
                 VoiceState.Speaking -> "Speaking…"
                 VoiceState.Error -> "Voice input unavailable."
             },
-            color = MiraTokens.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.Medium
+            color = MiraTokens.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
         Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(154.dp).border(1.dp, MiraTokens.system.copy(alpha = 0.65f), CircleShape), contentAlignment = Alignment.Center) {
@@ -663,8 +664,8 @@ private fun BottomNavigation(selected: MiraTab, onSelect: (MiraTab) -> Unit) {
         MiraTab.values().forEach { tab ->
             val active = selected == tab
             Column(
-                Modifier.weight(1f).heightIn(min = 48.dp).clickable { onSelect(tab) }
-                    .focusable().onFocusChanged { }
+                Modifier.weight(1f).heightIn(min = 48.dp).miraFocusRing()
+                    .clickable { onSelect(tab) }.focusable()
                     .semantics { contentDescription = tab.label },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -682,7 +683,7 @@ private fun BottomNavigation(selected: MiraTab, onSelect: (MiraTab) -> Unit) {
 private fun QuickAction(title: String, subtitle: String, tint: Color, modifier: Modifier, onClick: (() -> Unit)?) {
     Column(
         modifier.heightIn(min = 78.dp).border(1.dp, MiraTokens.border, RoundedCornerShape(8.dp))
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).padding(12.dp),
+            .miraFocusRing().then(if (onClick != null) Modifier.clickable { onClick() }.focusable() else Modifier).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Text(title, color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
