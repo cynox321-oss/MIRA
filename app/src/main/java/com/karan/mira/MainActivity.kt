@@ -78,6 +78,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -447,11 +448,6 @@ private fun HomeScreen(
     var dialPressed by remember { mutableStateOf(false) }
     val currentWord = words[reelIndex]
 
-    LaunchedEffect(motionAllowed) {
-        if (motionAllowed) {
-            delay(400)
-        }
-    }
     LaunchedEffect(motionAllowed, talkBackEnabled, dialPressed) {
         if (motionAllowed && !dialPressed) {
             while (true) {
