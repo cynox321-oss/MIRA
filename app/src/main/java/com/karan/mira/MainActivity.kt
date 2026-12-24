@@ -230,6 +230,7 @@ private fun MiraApp(
     var errorMessage by remember { mutableStateOf("") }
     var activeModel by remember { mutableStateOf("") }
     val messages = remember { mutableStateListOf<MiraMessage>() }
+    var lastTranscript by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val haptics = LocalHapticFeedback.current
@@ -238,6 +239,7 @@ private fun MiraApp(
     LaunchedEffect(recognizedText) {
         if (recognizedText.isNotBlank()) {
             input = recognizedText
+            lastTranscript = recognizedText
             selectedTab = MiraTab.Chat
             onRecognizedConsumed()
         }
@@ -309,7 +311,7 @@ private fun MiraApp(
                 MiraTab.Voice -> VoiceScreen(
                     state = voiceState,
                     error = voiceError,
-                    transcript = recognizedText,
+                    transcript = lastTranscript,
                     onListen = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onListen() },
                     onCancel = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onCancelVoice() }
                 )
@@ -346,6 +348,7 @@ private fun MiraTopBar() {
 
 @Composable
 private fun HomeScreen(
+    modifier: Modifier = Modifier,
     dateLabel: String,
     micGranted: Boolean,
     notificationsGranted: Boolean,
@@ -355,7 +358,7 @@ private fun HomeScreen(
     onRecent: (String) -> Unit
 ) {
     LazyColumn(
-        Modifier.weight(1f).fillMaxWidth(),
+        modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
@@ -419,6 +422,7 @@ private fun HomeScreen(
 
 @Composable
 private fun ChatScreen(
+    modifier: Modifier = Modifier,
     messages: List<MiraMessage>,
     input: String,
     onInputChange: (String) -> Unit,
@@ -429,7 +433,7 @@ private fun ChatScreen(
     onRetry: () -> Unit,
     onCopy: (String) -> Unit
 ) {
-    Column(Modifier.weight(1f).fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         if (messages.isEmpty()) {
             Column(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
@@ -540,6 +544,7 @@ private fun Composer(input: String, onInputChange: (String) -> Unit, enabled: Bo
 
 @Composable
 private fun VoiceScreen(
+    modifier: Modifier = Modifier,
     state: VoiceState,
     error: String,
     transcript: String,
@@ -547,7 +552,7 @@ private fun VoiceScreen(
     onCancel: () -> Unit
 ) {
     Column(
-        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 26.dp),
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -621,9 +626,9 @@ private fun VoiceScreen(
 }
 
 @Composable
-private fun MoreScreen(micGranted: Boolean, notificationsGranted: Boolean) {
+private fun MoreScreen(modifier: Modifier = Modifier, micGranted: Boolean, notificationsGranted: Boolean) {
     LazyColumn(
-        Modifier.weight(1f).fillMaxWidth(),
+        modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
