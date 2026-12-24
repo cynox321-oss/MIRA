@@ -310,6 +310,7 @@ private fun MiraApp(
             MiraTopBar()
             when (selectedTab) {
                 MiraTab.Home -> HomeScreen(
+                    modifier = Modifier.weight(1f),
                     dateLabel = dateLabel,
                     micGranted = hasMicrophonePermission,
                     notificationsGranted = notificationPermissionGranted,
@@ -319,6 +320,7 @@ private fun MiraApp(
                     onRecent = { selectedTab = MiraTab.Chat; input = it }
                 )
                 MiraTab.Chat -> ChatScreen(
+                    modifier = Modifier.weight(1f),
                     messages = messages,
                     input = input,
                     onInputChange = { input = it },
@@ -330,6 +332,7 @@ private fun MiraApp(
                     onCopy = { clipboard.setText(AnnotatedString(it)) }
                 )
                 MiraTab.Voice -> VoiceScreen(
+                    modifier = Modifier.weight(1f),
                     state = voiceState,
                     error = voiceError,
                     transcript = liveTranscript.ifBlank { lastTranscript },
@@ -337,11 +340,12 @@ private fun MiraApp(
                     onCancel = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onCancelVoice() }
                 )
                 MiraTab.More -> MoreScreen(
+                    modifier = Modifier.weight(1f),
                     micGranted = hasMicrophonePermission,
                     notificationsGranted = notificationPermissionGranted
                 )
             }
-            BottomNavigation(selectedTab = selectedTab, onSelect = { selectedTab = it })
+            BottomNavigation(selected = selectedTab, onSelect = { selectedTab = it })
         }
     }
 }
