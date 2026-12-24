@@ -31,6 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -539,7 +545,7 @@ private fun Composer(input: String, onInputChange: (String) -> Unit, enabled: Bo
         BasicTextField(
             value = input,
             onValueChange = onInputChange,
-            modifier = Modifier.weight(1f).miraFocusRing().heightIn(min = 42.dp, max = 132.dp).padding(vertical = 10.dp),
+            modifier = Modifier.weight(1f).miraFocusRing().heightIn(min = 42.dp, max = 132.dp).padding(vertical = 10.dp)\n                .onPreviewKeyEvent { event ->\n                    if (event.type == KeyEventType.KeyDown && event.key == Key.Enter && !event.isShiftPressed) {\n                        if (enabled && input.isNotBlank()) onSend()\n                        true\n                    } else false\n                },
             textStyle = TextStyle(color = MiraTokens.textPrimary, fontSize = 15.sp, lineHeight = 22.sp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if (enabled && input.isNotBlank()) onSend() }),
